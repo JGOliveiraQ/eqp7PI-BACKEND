@@ -1,184 +1,76 @@
-# Saúde Recife — Backend API
+# Saúde Recife — Backend
 
-API RESTful da plataforma municipal **Saúde Recife**, desenvolvida em Node.js com Express e MongoDB. A aplicação gerencia autenticação de pacientes, agendamentos, listagem de profissionais e triagem inteligente com IA via Google Gemini.
+API REST do Saúde Recife para autenticação, clínicas, especialidades, profissionais, disponibilidade e agendamentos. A API usa MongoDB para persistência e JWT para autorização por perfil.
 
----
+## Tecnologias
 
-## 📋 Pré-requisitos
+- Node.js e Express
+- MongoDB e Mongoose
+- JSON Web Token e bcryptjs
+- Google GenAI para triagem orientativa opcional
 
-- Node.js 18+ 
-- npm
-- MongoDB Atlas com cluster ativo
-- Chave da Google AI Studio (`GEMINI_API_KEY`)
+## Execução local
 
----
+Requer Node.js 18+ e uma instância MongoDB acessível.
 
-## 🚀 Setup rápido
+```powershell
+cd eqp7PI-BACKEND-main
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
 
-1. Clone o repositório
-2. Instale as dependências:
-   ```bash
-   npm install
-   ```
-3. Crie o arquivo `.env` local com base no exemplo:
-   ```bash
-   Copy-Item .env.example .env
-   ```
-4. Preencha as variáveis reais do ambiente
-5. Rode o backend:
-   ```bash
-   npm run dev
-   ```
-6. Popule o banco inicial:
-   ```bash
-   npm run seed
-   ```
+A API é exposta em `http://localhost:5000/api`.
 
----
+```powershell
+npm run lint
+```
 
-## 🔐 Variáveis de ambiente
+## Ambiente
 
-Arquivo `.env` (não versionado):
+Crie `.env` a partir de `.env.example`:
 
 ```env
 PORT=5000
 MONGO_URI=mongodb+srv://usuario:senha@cluster.mongodb.net/saude_recife
-JWT_SECRET=seu_jwt_secret_aqui
-GEMINI_API_KEY=sua_chave_gemini_aqui
+JWT_SECRET=uma_chave_secreta_forte
+GEMINI_API_KEY=opcional
 ```
 
-> O arquivo `.env.example` deve servir como modelo para a equipe, mas nunca deve conter segredos reais.
+`MONGO_URI` (ou `MONGODB_URI`) e `JWT_SECRET` são obrigatórias. Sem URI, a API falha na inicialização; ela não cria banco temporário.
 
----
+## Scripts
 
-## 🧩 Scripts disponíveis
-
-```bash
-npm run dev
-npm start
-npm run seed
-npm run lint
+```text
+npm run dev                # Desenvolvimento com nodemon
+npm start                  # Execução da API
+npm run lint               # Análise estática
 ```
 
----
+Não há scripts de seed ou dados de demonstração. Clínicas, especialidades e profissionais devem ser cadastrados pela API com um administrador autenticado.
 
-## 📚 Endpoints da API
+## Endpoints
 
-### Health
-- `GET /api/health`
-
-### Autenticação
-- `POST /api/auth/cadastro`
-  Payload:
-  ```json
-  {
-    "nome": "Maria da Silva",
-    "cpf": "52998224725",
-    "email": "maria@email.com",
-    "senha": "123456",
-    "dataNascimento": "1965-08-27",
-    "telefone": "81999999999"
-  }
-  ```
-
-- `POST /api/auth/login`
-  Payload:
-  ```json
-  {
-    "email": "maria@email.com",
-    "senha": "123456"
-  }
-  ```
-
-- `GET /api/auth/perfil` (requer token JWT)
-- `PUT /api/auth/perfil` (requer token JWT)
-
-### Médicos
-- `GET /api/medicos?especialidade=Cardiologia`
-- `GET /api/medicos/:id`
-- `GET /api/especialidades`
-
-### Agendamentos
-- `POST /api/agendamentos` (requer token JWT)
-  Payload:
-  ```json
-  {
-    "profissionalId": "ID_DO_PROFISSIONAL",
-    "clinicaId": "ID_DA_CLINICA",
-    "dataHora": "2026-09-30T14:00:00.000Z",
-    "tipo": "Presencial",
-    "instrucoes": "Chegar com 10 minutos de antecedência."
-  }
-  ```
-
-- `GET /api/agendamentos/meus-agendamentos?filtro=proximos`
-- `GET /api/agendamentos/meus-agendamentos?filtro=historico`
-- `PUT /api/agendamentos/:id/reagendar`
-  Payload:
-  ```json
-  {
-    "dataHora": "2026-10-02T16:00:00.000Z",
-    "tipo": "Telemedicina",
-    "instrucoes": "Manter o celular próximo."
-  }
-  ```
-- `PUT /api/agendamentos/:id/cancelar`
-
-### IA / Triagem
+- `GET /api/health` e `GET /api/openapi.json`
+- `POST /api/auth/cadastro`, `/login`, `/login-medico`, `/login-admin`
+- `GET|PUT /api/auth/perfil`
+- `GET|POST|PUT /api/medicos`
+- `GET|POST|PUT /api/clinicas`
+- `GET|POST /api/especialidades`
+- `GET|POST /api/disponibilidades`
+- `GET|POST|PUT /api/agendamentos`
 - `POST /api/ia/triagem`
-  Payload:
-  ```json
-  {
-    "queixa": "dor na junta, dificuldade para caminhar e sensação de rigidez"
-  }
-  ```
+- `GET /api/admin/resumo`
 
-  Resposta esperada:
-  ```json
-  {
-    "sintomasIdentificados": ["dor na junta", "rigidez", "dificuldade para caminhar"],
-    "especialidadeRecomendada": "Ortopedia",
-    "observacoes": "A queixa pode estar relacionada a articulações e mobilidade. Avaliação médica é recomendada.",
-    "alertaEmergencia": false
-  }
-  ```
-
----
-
-## 🧪 Validação básica
-
-```bash
-curl http://localhost:5000/api/health
-curl -X POST http://localhost:5000/api/auth/cadastro -H "Content-Type: application/json" -d '{"nome":"Maria","cpf":"52998224725","email":"maria@email.com","senha":"123456"}'
-curl "http://localhost:5000/api/medicos?especialidade=Cardiologia"
-```
-
----
-
-## 📁 Estrutura principal
+## Estrutura
 
 ```text
 src/
-├── config/
-├── controllers/
-├── middlewares/
-├── models/
-├── routes/
-├── scripts/
-├── server.js
+├── config/        # Conexão com MongoDB
+├── controllers/   # Regras de negócio e respostas HTTP
+├── middlewares/   # Autenticação, autorização e erros
+├── models/        # Modelos Mongoose
+├── routes/        # Endpoints
+├── openapi.js     # Documento OpenAPI
+└── server.js      # Inicialização
 ```
-
----
-
-## 🌿 Workflow do grupo
-
-- Branch `main` para versão estável
-- Branches `feat/...` para novas funcionalidades
-- PR obrigatório para merge
-- Sempre rodar `npm run lint` antes de subir código
-
----
-
-## ✅ Status
-
-O backend está pronto para transição para o Frontend com a base funcional completa de autenticação, médicos, agendamentos e inteligência artificial.
