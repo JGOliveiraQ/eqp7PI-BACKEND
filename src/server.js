@@ -16,22 +16,11 @@ app.use("/api", routes);
 
 app.use(errorHandler);
 
-const startServer = async () => {
-  await connectDB();
+await connectDB();
 
-  const server = app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-  });
+const server = app.listen(PORT);
+const handleShutdown = () => server.close(() => process.exit(0));
 
-  const handleShutdown = () => {
-    server.close(() => {
-      process.exit(0);
-    });
-  };
-
-  process.on("SIGINT", handleShutdown);
-  process.on("SIGTERM", handleShutdown);
-};
-
-startServer();
+process.on("SIGINT", handleShutdown);
+process.on("SIGTERM", handleShutdown);
 
