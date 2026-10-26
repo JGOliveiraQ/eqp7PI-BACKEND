@@ -1,4 +1,9 @@
 import Agendamento from "../models/Agendamento.js";
+import Disponibilidade from "../models/Disponibilidade.js";
+import Profissional from "../models/Profissional.js";
+import Avaliacao from "../models/Avaliacao.js";
+import Prontuario from "../models/Prontuario.js";
+import Notificacao from "../models/Notificacao.js";
 
 const obterPacienteId = (req) => req.usuario?.pacienteId || req.usuario?._id || req.usuario?.id;
 
@@ -35,28 +40,50 @@ export const criarAgendamento = async (req, res) => {
       return res.status(400).json({ message: validacao.mensagem });
     }
 
-    const existeConflito = await Agendamento.exists({
-      profissionalId,
-      dataHora: validacao.data,
-      status: { $ne: "Cancelado" }
-    });
+    const profissional = await Profissional.findById(profissionalId);
+    if (!profissional || String(profissional.clinicaId) !== String(clinicaId)) {
+      return res.status(400).json({ message: "Profissional ou clínica inválidos para este agendamento." });
+    }
 
-    if (existeConflito) {
+    const disponibilidade = await Disponibilidade.findOneAndUpdate(
+      { profissionalId, clinicaId, dataHora: validacao.data, status: "DISPONIVEL" },
+      { $set: { status: "RESERVADO" } },
+      { new: true }
+    );
+    if (!disponibilidade) {
       return res.status(409).json({
-        message: "Este horário não está mais disponível para este profissional."
+        message: "Este horário não está disponível para este profissional."
       });
     }
 
-    const agendamento = await Agendamento.create({
-      pacienteId,
-      profissionalId,
-      clinicaId,
-      dataHora: validacao.data,
-      tipo: tipo || "Presencial",
-      instrucoes: instrucoes || "",
-      status: "Confirmado"
-    });
+    if (tipo && tipo !== disponibilidade.tipo) {
+      await Disponibilidade.findByIdAndUpdate(disponibilidade._id, { status: "DISPONIVEL" });
+      return res.status(400).json({ message: "A modalidade escolhida não corresponde a este horário disponível." });
+    }
 
+    if (disponibilidade.tipo === "Telemedicina" && !profissional.atendeTelemedicina) {
+      await Disponibilidade.findByIdAndUpdate(disponibilidade._id, { status: "DISPONIVEL" });
+      return res.status(400).json({ message: "Este profissional não atende por telemedicina." });
+    }
+
+    let agendamento;
+    try {
+      agendamento = await Agendamento.create({
+        pacienteId, profissionalId, clinicaId, dataHora: validacao.data,
+        tipo: disponibilidade.tipo, instrucoes: instrucoes || "", status: "Confirmado"
+      });
+    } catch (error) {
+      await Disponibilidade.findByIdAndUpdate(disponibilidade._id, { status: "DISPONIVEL" });
+      throw error;
+    }
+
+    await Notificacao.create({
+      destinatarioId: profissionalId,
+      tipoDestinatario: "MEDICO",
+      titulo: "Novo agendamento",
+      descricao: "Um paciente agendou uma consulta na sua agenda.",
+      link: "/profissional/agenda"
+    });
     return res.status(201).json(agendamento);
   } catch (error) {
     if (error.code === 11000) {
@@ -90,9 +117,47 @@ export const listarAgendamentosPaciente = async (req, res) => {
     const agendamentos = await Agendamento.find(query)
       .populate("profissionalId", "nome especialidade crm fotoUrl")
       .populate("clinicaId", "nome endereco bairro cidade telefone")
-      .sort({ dataHora: filtro === "historico" ? -1 : 1 });
+      .sort({ dataHora: filtro === "historico" ? -1 : 1 }).lean();
 
-    return res.status(200).json(agendamentos);
+    const ids = agendamentos.map((agendamento) => agendamento._id);
+    const [avaliacoes, prontuarios] = await Promise.all([
+      Avaliacao.find({ agendamentoId: { $in: ids }, pacienteId }).select("agendamentoId nota comentario createdAt").lean(),
+      Prontuario.find({ agendamentoId: { $in: ids } }).select("agendamentoId conduta retornoEmDias updatedAt").lean()
+    ]);
+    const avaliacaoPorAgendamento = new Map(avaliacoes.map((avaliacao) => [String(avaliacao.agendamentoId), avaliacao]));
+    const prontuarioPorAgendamento = new Map(prontuarios.map((prontuario) => [String(prontuario.agendamentoId), prontuario]));
+
+    return res.status(200).json(agendamentos.map((agendamento) => ({
+      ...agendamento,
+      avaliacao: avaliacaoPorAgendamento.get(String(agendamento._id)) || null,
+      resumoAtendimento: agendamento.status === "Concluido" ? prontuarioPorAgendamento.get(String(agendamento._id)) || null : null
+    })));
+};
+
+export const avaliarAgendamento = async (req, res) => {
+  const pacienteId = obterPacienteId(req);
+  const nota = Number(req.body.nota);
+  const comentario = req.body.comentario === undefined ? "" : String(req.body.comentario).trim();
+  if (!Number.isInteger(nota) || nota < 1 || nota > 5) return res.status(400).json({ message: "Informe uma nota de 1 a 5 estrelas." });
+  if (comentario.length > 500) return res.status(400).json({ message: "O comentário pode ter no máximo 500 caracteres." });
+  const agendamento = await Agendamento.findOne({ _id: req.params.id, pacienteId });
+  if (!agendamento) return res.status(404).json({ message: "Agendamento não encontrado." });
+  if (agendamento.status !== "Concluido") return res.status(400).json({ message: "A avaliação só pode ser enviada após a conclusão da consulta." });
+  const existente = await Avaliacao.findOne({ agendamentoId: agendamento._id });
+  if (existente) return res.status(409).json({ message: "Esta consulta já foi avaliada." });
+  const avaliacao = await Avaliacao.create({ agendamentoId: agendamento._id, pacienteId, profissionalId: agendamento.profissionalId, nota, comentario });
+  await Notificacao.create({ destinatarioId: agendamento.profissionalId, tipoDestinatario: "MEDICO", titulo: "Nova avaliação recebida", descricao: "Um paciente avaliou uma consulta concluída.", link: "/profissional/agenda" });
+  return res.status(201).json({ message: "Avaliação enviada. Obrigado pelo seu feedback!", avaliacao });
+};
+
+export const listarAgendamentosProfissional = async (req, res) => {
+  const profissionalId = req.usuario?.profissionalId;
+  if (!profissionalId) return res.status(401).json({ message: "Profissional não identificado no token." });
+  const agendamentos = await Agendamento.find({ profissionalId })
+    .populate("pacienteId", "nome cpf email telefone dataNascimento fotoUrl")
+    .populate("clinicaId", "nome endereco bairro")
+    .sort({ dataHora: 1 });
+  return res.status(200).json(agendamentos);
 };
 
 export const reagendarAgendamento = async (req, res) => {
@@ -119,21 +184,25 @@ export const reagendarAgendamento = async (req, res) => {
       return res.status(400).json({ message: validacao.mensagem });
     }
 
-    const conflito = await Agendamento.exists({
-      profissionalId: agendamento.profissionalId,
-      dataHora: validacao.data,
-      _id: { $ne: agendamento._id },
-      status: { $ne: "Cancelado" }
-    });
-
-    if (conflito) {
+    const novaDisponibilidade = await Disponibilidade.findOneAndUpdate(
+      { profissionalId: agendamento.profissionalId, clinicaId: agendamento.clinicaId, dataHora: validacao.data, status: "DISPONIVEL" },
+      { $set: { status: "RESERVADO" } },
+      { new: true }
+    );
+    if (!novaDisponibilidade) {
       return res.status(409).json({ message: "Novo horário indisponível para este profissional." });
     }
-
-    agendamento.dataHora = validacao.data;
-    agendamento.tipo = tipo || agendamento.tipo;
-    agendamento.instrucoes = instrucoes ?? agendamento.instrucoes;
-    await agendamento.save();
+    try {
+      const dataAnterior = agendamento.dataHora;
+      agendamento.dataHora = validacao.data;
+      agendamento.tipo = tipo || novaDisponibilidade.tipo;
+      agendamento.instrucoes = instrucoes ?? agendamento.instrucoes;
+      await agendamento.save();
+      await Disponibilidade.updateOne({ profissionalId: agendamento.profissionalId, dataHora: dataAnterior }, { $set: { status: "DISPONIVEL" } });
+    } catch (error) {
+      await Disponibilidade.findByIdAndUpdate(novaDisponibilidade._id, { status: "DISPONIVEL" });
+      throw error;
+    }
 
     return res.status(200).json({ message: "Agendamento reagendado com sucesso.", agendamento });
 };
@@ -154,6 +223,8 @@ export const cancelarAgendamento = async (req, res) => {
 
     agendamento.status = "Cancelado";
     await agendamento.save();
+    await Disponibilidade.updateOne({ profissionalId: agendamento.profissionalId, dataHora: agendamento.dataHora }, { $set: { status: "DISPONIVEL" } });
+    await Notificacao.create({ destinatarioId: agendamento.profissionalId, tipoDestinatario: "MEDICO", titulo: "Consulta cancelada", descricao: "Um paciente cancelou uma consulta da sua agenda.", link: "/profissional/agenda" });
 
     return res.status(200).json({
       message: "Agendamento cancelado com sucesso.",
