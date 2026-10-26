@@ -8,6 +8,18 @@ const profissionalSchema = new mongoose.Schema(
       required: true,
       trim: true
     },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      lowercase: true
+    },
+    senha: {
+      type: String,
+      required: true,
+      trim: true
+    },
     crm: {
       type: String,
       required: true,
@@ -23,14 +35,6 @@ const profissionalSchema = new mongoose.Schema(
       type: String,
       default: "",
       trim: true
-    },
-    avaliacao: {
-      type: Number,
-      default: 5.0
-    },
-    totalAvaliacoes: {
-      type: Number,
-      default: 0
     },
     fotoUrl: {
       type: String,

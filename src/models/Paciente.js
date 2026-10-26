@@ -33,6 +33,16 @@ const pacienteSchema = new mongoose.Schema(
       trim: true,
       default: ""
     },
+    preferenciasPrivacidade: {
+      ocultarDetalhesNotificacoes: {
+        type: Boolean,
+        default: false
+      },
+      compartilharDadosUso: {
+        type: Boolean,
+        default: false
+      }
+    },
     dadosSaude: {
       condicoesConhecidas: {
         type: [String],
@@ -57,6 +67,15 @@ const pacienteSchema = new mongoose.Schema(
       alergiasMedicamentos: {
         type: String,
         enum: ["sim", "nao", "nao_sei", "nao_informado"],
+        default: "nao_informado"
+      },
+      sintomasRecentes: {
+        type: [String],
+        default: []
+      },
+      objetivoAtendimento: {
+        type: String,
+        enum: ["agendar_consultas", "acompanhar_saude", "segunda_opiniao", "obter_informacoes", "nao_informado"],
         default: "nao_informado"
       },
       consentimentoArmazenamento: {
