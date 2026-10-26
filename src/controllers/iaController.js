@@ -27,24 +27,40 @@ const limparJsonTexto = (texto) => {
   return textoSemFences;
 };
 
-export const triagemIa = async (req, res, next) => {
-  try {
-    const { queixa } = req.body || {};
+const criarTriagemLocal = (queixa) => {
+  const texto = String(queixa).toLowerCase();
+  const regras = [
+    { termos: ["peito", "coração", "palpitação", "pressão"], especialidade: "Cardiologia" },
+    { termos: ["joelho", "ombro", "coluna", "lombar", "articulação", "osso"], especialidade: "Ortopedia" },
+    { termos: ["visão", "olho", "enxergar"], especialidade: "Oftalmologia" },
+    { termos: ["açúcar", "diabetes", "tireoide"], especialidade: "Endocrinologia" },
+    { termos: ["cabeça", "memória", "tontura", "sono"], especialidade: "Neurologia" },
+  ];
+  const emergencia = ["dor forte no peito", "falta de ar intensa", "desmaio", "convulsão", "sangramento intenso", "dificuldade para falar"].some((termo) => texto.includes(termo));
+  const regra = regras.find((item) => item.termos.some((termo) => texto.includes(termo)));
+  return {
+    sintomasIdentificados: [String(queixa).trim()],
+    especialidadeRecomendada: regra?.especialidade || "Clínica Geral",
+    observacoes: emergencia
+      ? "Os sintomas podem exigir atendimento imediato. Procure um serviço de urgência ou ligue 192 (SAMU)."
+      : "Esta é uma orientação inicial. Agende uma consulta para uma avaliação profissional.",
+    alertaEmergencia: emergencia
+  };
+};
 
-    if (!queixa || !String(queixa).trim()) {
-      return res.status(400).json({
-        message: "O campo 'queixa' é obrigatório."
-      });
-    }
+export const triagemIa = async (req, res) => {
+  const { queixa } = req.body || {};
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return res.status(500).json({
-        message: "GEMINI_API_KEY não configurada no ambiente."
-      });
-    }
+  if (!queixa || !String(queixa).trim()) {
+    return res.status(400).json({
+      message: "O campo 'queixa' é obrigatório."
+    });
+  }
 
-    const ai = new GoogleGenAI({ apiKey });
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(200).json(criarTriagemLocal(queixa));
+
+  const ai = new GoogleGenAI({ apiKey });
 
     const prompt = `Você é um assistente clínico de triagem para idosos em Recife/PE.
 Responda SOMENTE em JSON válido, sem markdown e sem texto extra.
@@ -67,37 +83,27 @@ Instruções rígidas:
 - Não invente sintomas que não existam na queixa.
 - A queixa do paciente é: "${String(queixa).trim()}"`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-3.6-flash",
-      contents: prompt
-    });
+  const response = await ai.models.generateContent({
+    model: "gemini-3.6-flash",
+    contents: prompt
+  });
 
-    const textoResposta = extrairTextoModelo(response);
-    const jsonLimpo = limparJsonTexto(textoResposta);
+  const textoResposta = extrairTextoModelo(response);
+  const jsonLimpo = limparJsonTexto(textoResposta);
 
-    let resultado;
-    try {
-      resultado = JSON.parse(jsonLimpo);
-    } catch {
-      const fallback = {
-        sintomasIdentificados: [String(queixa).trim()],
-        especialidadeRecomendada: "Clínica Geral",
-        observacoes: "A queixa foi registrada para avaliação médica. Procure atendimento conforme a gravidade dos sintomas.",
-        alertaEmergencia: false
-      };
-
-      return res.status(200).json(fallback);
-    }
-
-    const payload = {
-      sintomasIdentificados: Array.isArray(resultado.sintomasIdentificados) ? resultado.sintomasIdentificados : [String(queixa).trim()],
-      especialidadeRecomendada: String(resultado.especialidadeRecomendada || "Clínica Geral").trim(),
-      observacoes: String(resultado.observacoes || "A queixa foi registrada para avaliação médica.").trim(),
-      alertaEmergencia: Boolean(resultado.alertaEmergencia)
-    };
-
-    return res.status(200).json(payload);
-  } catch (error) {
-    next(error);
+  let resultado;
+  try {
+    resultado = JSON.parse(jsonLimpo);
+  } catch {
+    return res.status(200).json(criarTriagemLocal(queixa));
   }
+
+  const payload = {
+    sintomasIdentificados: Array.isArray(resultado.sintomasIdentificados) ? resultado.sintomasIdentificados : [String(queixa).trim()],
+    especialidadeRecomendada: String(resultado.especialidadeRecomendada || "Clínica Geral").trim(),
+    observacoes: String(resultado.observacoes || "A queixa foi registrada para avaliação médica.").trim(),
+    alertaEmergencia: Boolean(resultado.alertaEmergencia)
+  };
+
+  return res.status(200).json(payload);
 };
