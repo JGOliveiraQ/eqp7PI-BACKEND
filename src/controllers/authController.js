@@ -1,6 +1,8 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import Paciente from "../models/Paciente.js";
+import Profissional from "../models/Profissional.js";
+import Administrador from "../models/Administrador.js";
 
 const CONDICOES_CONHECIDAS_VALIDAS = new Set([
   "hipertensao",
@@ -12,6 +14,8 @@ const CONDICOES_CONHECIDAS_VALIDAS = new Set([
 ]);
 
 const STATUS_SAUDE_VALIDOS = new Set(["sim", "nao", "nao_sei"]);
+const SINTOMAS_RECENTES_VALIDOS = new Set(["cansaco", "febre", "dor_cabeca", "falta_ar", "sintomas_digestivos", "nenhum_sintoma"]);
+const OBJETIVOS_ATENDIMENTO_VALIDOS = new Set(["agendar_consultas", "acompanhar_saude", "segunda_opiniao", "obter_informacoes"]);
 
 const gerarToken = (paciente) => {
   const secret = process.env.JWT_SECRET;
@@ -31,7 +35,45 @@ const gerarToken = (paciente) => {
   );
 };
 
+const gerarTokenProfissional = (profissional) => {
+  const secret = process.env.JWT_SECRET;
+
+  if (!secret) {
+    throw new Error("JWT_SECRET não configurado no ambiente.");
+  }
+
+  return jwt.sign(
+    {
+      profissionalId: profissional._id,
+      email: profissional.email,
+      tipo: "MEDICO"
+    },
+    secret,
+    { expiresIn: "7d" }
+  );
+};
+
+const gerarTokenAdministrador = (administrador) => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error("JWT_SECRET não configurado no ambiente.");
+  return jwt.sign({ administradorId: administrador._id, email: administrador.email, tipo: "ADMIN" }, secret, { expiresIn: "7d" });
+};
+
 const normalizarCpf = (valor = "") => valor.replace(/\D/g, "");
+
+const parseDataNascimento = (valor) => {
+  if (!valor) return null;
+  const correspondencia = String(valor).match(/^(?:(\d{2})\/(\d{2})\/(\d{4})|(\d{4})-(\d{2})-(\d{2}))$/);
+  if (!correspondencia) return null;
+  const [, diaBr, mesBr, anoBr, anoIso, mesIso, diaIso] = correspondencia;
+  const dia = Number(diaBr || diaIso);
+  const mes = Number(mesBr || mesIso);
+  const ano = Number(anoBr || anoIso);
+  const data = new Date(Date.UTC(ano, mes - 1, dia));
+  const hoje = new Date();
+  if (data.getUTCFullYear() !== ano || data.getUTCMonth() !== mes - 1 || data.getUTCDate() !== dia || data > hoje) return null;
+  return data;
+};
 
 const cpfEhValido = (cpf) => {
   const cpfLimpo = normalizarCpf(cpf);
@@ -92,6 +134,11 @@ export const cadastrarPaciente = async (req, res) => {
       return res.status(400).json({ message: "CPF inválido." });
   }
 
+  const nascimento = parseDataNascimento(dataNascimento);
+  if (dataNascimento && !nascimento) {
+    return res.status(400).json({ message: "Data de nascimento inválida." });
+  }
+
   if (dadosSaude !== undefined) {
       if (consentimentoDadosSaude !== true) {
         return res.status(400).json({ message: "É necessário consentir com o armazenamento dos dados de saúde." });
@@ -106,6 +153,8 @@ export const cadastrarPaciente = async (req, res) => {
       const usoMedicacaoContinua = dadosSaude.usoMedicacaoContinua;
       const alergiasMedicamentos = dadosSaude.alergiasMedicamentos;
       const outraCondicao = dadosSaude.outraCondicao || "";
+      const sintomasRecentes = dadosSaude.sintomasRecentes || [];
+      const objetivoAtendimento = dadosSaude.objetivoAtendimento;
 
       if (
         !Array.isArray(condicoesConhecidas)
@@ -118,6 +167,10 @@ export const cadastrarPaciente = async (req, res) => {
         || (situacaoCondicoes === "informadas" && condicoesConhecidas.length === 0)
         || (situacaoCondicoes !== "informadas" && condicoesConhecidas.length > 0)
         || (outraCondicao && !condicoesConhecidas.includes("outra_condicao"))
+        || !Array.isArray(sintomasRecentes)
+        || sintomasRecentes.some((sintoma) => !SINTOMAS_RECENTES_VALIDOS.has(sintoma))
+        || (sintomasRecentes.includes("nenhum_sintoma") && sintomasRecentes.length > 1)
+        || !OBJETIVOS_ATENDIMENTO_VALIDOS.has(objetivoAtendimento)
       ) {
         return res.status(400).json({ message: "As respostas sobre saúde são inválidas." });
       }
@@ -143,7 +196,7 @@ export const cadastrarPaciente = async (req, res) => {
       cpf: cpfNormalizado,
       email: emailNormalizado,
       senha: senhaHash,
-      dataNascimento: dataNascimento ? new Date(dataNascimento) : undefined,
+      dataNascimento: nascimento || undefined,
       telefone: telefone ? String(telefone).trim() : "",
       ...(dadosSaude && {
         dadosSaude: {
@@ -152,6 +205,8 @@ export const cadastrarPaciente = async (req, res) => {
           outraCondicao: String(dadosSaude.outraCondicao || "").trim(),
           usoMedicacaoContinua: dadosSaude.usoMedicacaoContinua,
           alergiasMedicamentos: dadosSaude.alergiasMedicamentos,
+          sintomasRecentes: dadosSaude.sintomasRecentes,
+          objetivoAtendimento: dadosSaude.objetivoAtendimento,
           consentimentoArmazenamento: true,
           consentimentoArmazenamentoEm: new Date()
         }
@@ -178,8 +233,12 @@ export const loginPaciente = async (req, res) => {
       });
   }
 
+  const identificador = String(email).trim();
   const paciente = await Paciente.findOne({
-      email: String(email).trim().toLowerCase()
+    $or: [
+      { email: identificador.toLowerCase() },
+      { cpf: normalizarCpf(identificador) }
+    ]
   });
 
   if (!paciente) {
@@ -197,6 +256,57 @@ export const loginPaciente = async (req, res) => {
       message: "Login realizado com sucesso.",
       token,
       usuario: paciente.toPublicJSON()
+  });
+};
+
+export const loginMedico = async (req, res) => {
+  const { email, senha } = req.body;
+
+  if (!email || !senha) {
+    return res.status(400).json({ message: "email e senha são obrigatórios." });
+  }
+
+  const profissional = await Profissional.findOne({
+    email: String(email).trim().toLowerCase()
+  });
+
+  if (!profissional) {
+    return res.status(401).json({ message: "Credenciais inválidas." });
+  }
+
+  const senhaValida = await bcrypt.compare(String(senha), profissional.senha);
+
+  if (!senhaValida) {
+    return res.status(401).json({ message: "Credenciais inválidas." });
+  }
+
+  const token = gerarTokenProfissional(profissional);
+
+  return res.status(200).json({
+    message: "Login de médico realizado com sucesso.",
+    token,
+    usuario: {
+      _id: profissional._id,
+      nome: profissional.nome,
+      email: profissional.email,
+      crm: profissional.crm,
+      especialidade: profissional.especialidade,
+      tipo: "MEDICO"
+    }
+  });
+};
+
+export const loginAdministrador = async (req, res) => {
+  const { email, senha } = req.body;
+  if (!email || !senha) return res.status(400).json({ message: "email e senha são obrigatórios." });
+  const administrador = await Administrador.findOne({ email: String(email).trim().toLowerCase() });
+  if (!administrador || !(await bcrypt.compare(String(senha), administrador.senha))) {
+    return res.status(401).json({ message: "Credenciais inválidas." });
+  }
+  return res.status(200).json({
+    message: "Login administrativo realizado com sucesso.",
+    token: gerarTokenAdministrador(administrador),
+    usuario: { _id: administrador._id, nome: administrador.nome, email: administrador.email, tipo: "ADMIN" }
   });
 };
 
@@ -245,12 +355,42 @@ export const atualizarPerfilPaciente = async (req, res) => {
       return res.status(404).json({ message: "Paciente não encontrado." });
   }
 
-  const camposPermitidos = [
-      "nome",
-      "telefone",
-      "dataNascimento",
-      "fotoUrl"
-  ];
+  if (req.body.dataNascimento !== undefined) {
+    const nascimento = parseDataNascimento(req.body.dataNascimento);
+    if (req.body.dataNascimento && !nascimento) {
+      return res.status(400).json({ message: "Data de nascimento inválida." });
+    }
+    paciente.dataNascimento = nascimento;
+  }
+
+  if (req.body.email !== undefined) {
+    const email = String(req.body.email).trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ message: "E-mail inválido." });
+    }
+    const emailEmUso = await Paciente.exists({ email, _id: { $ne: paciente._id } });
+    if (emailEmUso) {
+      return res.status(409).json({ message: "E-mail já cadastrado." });
+    }
+    paciente.email = email;
+  }
+
+  if (req.body.preferenciasPrivacidade !== undefined) {
+    const preferencias = req.body.preferenciasPrivacidade;
+    if (!preferencias || typeof preferencias !== "object" || Array.isArray(preferencias)) {
+      return res.status(400).json({ message: "Preferências de privacidade inválidas." });
+    }
+    const campos = ["ocultarDetalhesNotificacoes", "compartilharDadosUso"];
+    if (campos.some((campo) => preferencias[campo] !== undefined && typeof preferencias[campo] !== "boolean")) {
+      return res.status(400).json({ message: "Preferências de privacidade inválidas." });
+    }
+    if (!paciente.preferenciasPrivacidade) paciente.preferenciasPrivacidade = {};
+    campos.forEach((campo) => {
+      if (preferencias[campo] !== undefined) paciente.preferenciasPrivacidade[campo] = preferencias[campo];
+    });
+  }
+
+  const camposPermitidos = ["nome", "telefone", "fotoUrl"];
 
   camposPermitidos.forEach((campo) => {
       if (req.body[campo] !== undefined) {
