@@ -31,7 +31,7 @@ const agendamentoSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["Confirmado", "Concluido", "Cancelado"],
+      enum: ["Confirmado", "Em andamento", "Concluido", "Cancelado"],
       default: "Confirmado"
     },
     instrucoes: {
