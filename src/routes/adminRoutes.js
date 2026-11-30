@@ -10,6 +10,7 @@ import {
   adminAtualizarMedico,
   adminListarLogs
 } from "../controllers/adminController.js";
+import { enviarNotificacaoGeralAdmin } from "../controllers/notificacaoController.js";
 import { asyncHandler } from "../middlewares/asyncHandler.js";
 import { autenticarToken } from "../middlewares/authMiddleware.js";
 import { autorizar } from "../middlewares/roleMiddleware.js";
@@ -29,5 +30,6 @@ router.post("/medicos", autenticarToken, autorizar("ADMIN"), asyncHandler(adminC
 router.put("/medicos/:id", autenticarToken, autorizar("ADMIN"), asyncHandler(adminAtualizarMedico));
 
 router.get("/logs", autenticarToken, autorizar("ADMIN"), asyncHandler(adminListarLogs));
+router.post("/notificacoes/gerais", autenticarToken, autorizar("ADMIN"), asyncHandler(enviarNotificacaoGeralAdmin));
 
 export default router;

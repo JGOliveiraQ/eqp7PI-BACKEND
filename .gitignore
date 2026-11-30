@@ -25,3 +25,7 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Scripts locais com credenciais ou dados sensíveis (não versionar)
+listar-usuarios.js
+reset-senhas.js
+

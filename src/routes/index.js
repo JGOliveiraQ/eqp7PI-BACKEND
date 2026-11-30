@@ -5,12 +5,13 @@ import authRoutes from "./authRoutes.js";
 import medicosRoutes from "./medicosRoutes.js";
 import especialidadesRoutes from "./especialidadesRoutes.js";
 import iaRoutes from "./iaRoutes.js";
-import adminRoutes from "./adminRoutes.js";
-import { openapi } from "../openapi.js";
 import clinicasRoutes from "./clinicasRoutes.js";
 import disponibilidadesRoutes from "./disponibilidadesRoutes.js";
 import profissionalRoutes from "./profissionalRoutes.js";
 import notificacaoRoutes from "./notificacaoRoutes.js";
+import adminRoutes from "./adminRoutes.js";
+import supportRoutes from "./supportRoutes.js";
+import { openapi } from "../openapi.js";
 
 const router = Router();
 
@@ -26,5 +27,6 @@ router.use("/profissional", profissionalRoutes);
 router.use("/notificacoes", notificacaoRoutes);
 router.use("/ia", iaRoutes);
 router.use("/admin", adminRoutes);
+router.use("/suporte", supportRoutes);
 
 export default router;

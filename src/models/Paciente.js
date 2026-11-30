@@ -41,6 +41,33 @@ const pacienteSchema = new mongoose.Schema(
       compartilharDadosUso: {
         type: Boolean,
         default: false
+      },
+      notificacoesAgendamento: {
+        type: Boolean,
+        default: true
+      },
+      lembretesConsulta: {
+        type: Boolean,
+        default: true
+      },
+      notificacoesSuporte: {
+        type: Boolean,
+        default: true
+      },
+      notificacoesGerais: {
+        type: Boolean,
+        default: true
+      }
+    },
+    preferenciasAcessibilidade: {
+      temaEscuro: {
+        type: Boolean,
+        default: false
+      },
+      modoVisao: {
+        type: String,
+        enum: ["padrao", "daltonismo_vermelho_verde", "daltonismo_azul_amarelo", "baixa_visao", "alto_contraste"],
+        default: "padrao"
       }
     },
     dadosSaude: {

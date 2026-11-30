@@ -27,6 +27,16 @@ const limparJsonTexto = (texto) => {
   return textoSemFences;
 };
 
+const comTimeout = (promise, timeoutMs) => {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Tempo limite do Gemini excedido.")), timeoutMs);
+    })
+  ]);
+};
+
 const criarTriagemLocal = (queixa) => {
   const texto = String(queixa).toLowerCase();
   const regras = [
@@ -83,10 +93,16 @@ Instruções rígidas:
 - Não invente sintomas que não existam na queixa.
 - A queixa do paciente é: "${String(queixa).trim()}"`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-3.6-flash",
-    contents: prompt
-  });
+  let response;
+  try {
+    response = await comTimeout(ai.models.generateContent({
+      model: "gemini-3.6-flash",
+      contents: prompt
+    }), 7500);
+  } catch {
+    console.error("Falha ao consultar o Gemini. Usando triagem local.");
+    return res.status(200).json(criarTriagemLocal(queixa));
+  }
 
   const textoResposta = extrairTextoModelo(response);
   const jsonLimpo = limparJsonTexto(textoResposta);

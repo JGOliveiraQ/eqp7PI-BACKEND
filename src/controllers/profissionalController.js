@@ -37,6 +37,28 @@ export const atualizarMeuPerfil = async (req, res) => {
     if (emailEmUso) return res.status(409).json({ message: "E-mail já cadastrado." });
     profissional.email = email;
   }
+  if (req.body.preferenciasPrivacidade !== undefined) {
+    const prefs = req.body.preferenciasPrivacidade;
+    const campos = ["ocultarDetalhesNotificacoes", "notificacoesAgendamento", "lembretesConsulta", "notificacoesSuporte"];
+    if (campos.some((campo) => prefs[campo] !== undefined && typeof prefs[campo] !== "boolean")) {
+      return res.status(400).json({ message: "Preferências de privacidade inválidas." });
+    }
+    if (!profissional.preferenciasPrivacidade) profissional.preferenciasPrivacidade = {};
+    campos.forEach((campo) => { if (prefs[campo] !== undefined) profissional.preferenciasPrivacidade[campo] = prefs[campo]; });
+  }
+  if (req.body.preferenciasAcessibilidade !== undefined) {
+    const prefs = req.body.preferenciasAcessibilidade;
+    if (prefs.temaEscuro !== undefined && typeof prefs.temaEscuro !== "boolean") {
+      return res.status(400).json({ message: "Preferências de acessibilidade inválidas." });
+    }
+    const modos = ["padrao", "daltonismo_vermelho_verde", "daltonismo_azul_amarelo", "baixa_visao", "alto_contraste"];
+    if (prefs.modoVisao !== undefined && !modos.includes(prefs.modoVisao)) {
+      return res.status(400).json({ message: "Modo de visão inválido." });
+    }
+    if (!profissional.preferenciasAcessibilidade) profissional.preferenciasAcessibilidade = {};
+    if (prefs.temaEscuro !== undefined) profissional.preferenciasAcessibilidade.temaEscuro = prefs.temaEscuro;
+    if (prefs.modoVisao !== undefined) profissional.preferenciasAcessibilidade.modoVisao = prefs.modoVisao;
+  }
   if (req.body.atendeTelemedicina !== undefined) profissional.atendeTelemedicina = Boolean(req.body.atendeTelemedicina);
   if (req.body.senha) profissional.senha = await bcrypt.hash(String(req.body.senha), 10);
   await profissional.save();

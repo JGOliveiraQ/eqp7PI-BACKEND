@@ -1,5 +1,4 @@
 import Profissional from "../models/Profissional.js";
-import Agendamento from "../models/Agendamento.js";
 import Disponibilidade from "../models/Disponibilidade.js";
 import Clinica from "../models/Clinica.js";
 import bcrypt from "bcryptjs";
@@ -74,7 +73,9 @@ export const criarProfissional = async (req, res) => {
     crm: String(crm).trim(), especialidade: String(especialidade).trim(), clinicaId,
     bio: String(bio || "").trim(), fotoUrl: String(fotoUrl || "").trim(), atendeTelemedicina: Boolean(atendeTelemedicina)
   });
-  return res.status(201).json({ message: "Profissional cadastrado com sucesso.", profissional });
+  const profissionalPublico = profissional.toObject();
+  delete profissionalPublico.senha;
+  return res.status(201).json({ message: "Profissional cadastrado com sucesso.", profissional: profissionalPublico });
 };
 
 export const atualizarProfissional = async (req, res) => {
@@ -101,17 +102,13 @@ export const obterDetalhesMedico = async (req, res) => {
       return res.status(404).json({ message: "Médico não encontrado." });
     }
 
-    const [agenda, agendaDisponivel] = await Promise.all([
-      Agendamento.find({ profissionalId: id, dataHora: { $gte: new Date() }, status: { $ne: "Cancelado" } })
-        .select("dataHora status pacienteId").sort({ dataHora: 1 }).limit(10),
-      Disponibilidade.find({ profissionalId: id, status: "DISPONIVEL", dataHora: { $gte: new Date() } })
-        .select("dataHora tipo").sort({ dataHora: 1 }).lean()
-    ]);
+    // A rota é pública: devolve só os horários livres, sem dados de pacientes.
+    const agendaDisponivel = await Disponibilidade.find({ profissionalId: id, status: "DISPONIVEL", dataHora: { $gte: new Date() } })
+      .select("dataHora tipo").sort({ dataHora: 1 }).lean();
 
     const [profissionalComAvaliacao] = await adicionarResumoAvaliacoes([profissional]);
     return res.status(200).json({
       profissional: profissionalComAvaliacao,
-      agenda,
       agendaDisponivel
     });
 };

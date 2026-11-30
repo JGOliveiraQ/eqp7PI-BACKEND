@@ -39,6 +39,10 @@ const agendamentoSchema = new mongoose.Schema(
       default: "",
       trim: true
     },
+    lembreteEnviado: {
+      type: Boolean,
+      default: false
+    },
     criadoEm: {
       type: Date,
       default: Date.now
@@ -49,7 +53,17 @@ const agendamentoSchema = new mongoose.Schema(
   }
 );
 
-agendamentoSchema.index({ profissionalId: 1, dataHora: 1 }, { unique: true });
+// Só impede dois agendamentos ativos no mesmo horário.
+// Cancelado fica de fora para o horário poder ser reservado de novo.
+agendamentoSchema.index(
+  { profissionalId: 1, dataHora: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      status: { $in: ["Confirmado", "Em andamento", "Concluido"] }
+    }
+  }
+);
 
 const Agendamento = mongoose.model("Agendamento", agendamentoSchema);
 

@@ -82,7 +82,7 @@ export const adminCriarClinica = async (req, res) => {
     return res.status(400).json({ message: "nome, endereco e bairro são obrigatórios." });
   }
   const clinica = await Clinica.create(dados);
-  await registrarLog(req.usuarioId, "CRIAR_CLINICA", "CLINICA", { clinicaId: clinica._id, nome: clinica.nome });
+  await registrarLog(req.usuario?.administradorId, "CRIAR_CLINICA", "CLINICA", { clinicaId: clinica._id, nome: clinica.nome });
   return res.status(201).json(clinica);
 };
 
@@ -91,7 +91,7 @@ export const adminAtualizarClinica = async (req, res) => {
   const dados = Object.fromEntries(campos.filter((campo) => req.body[campo] !== undefined).map((campo) => [campo, String(req.body[campo]).trim()]));
   const clinica = await Clinica.findByIdAndUpdate(req.params.id, dados, { new: true, runValidators: true });
   if (!clinica) return res.status(404).json({ message: "Clínica não encontrada." });
-  await registrarLog(req.usuarioId, "EDITAR_CLINICA", "CLINICA", { clinicaId: clinica._id, nome: clinica.nome });
+  await registrarLog(req.usuario?.administradorId, "EDITAR_CLINICA", "CLINICA", { clinicaId: clinica._id, nome: clinica.nome });
   return res.status(200).json(clinica);
 };
 
@@ -104,7 +104,7 @@ export const adminCriarEspecialidade = async (req, res) => {
   const nome = String(req.body.nome || "").trim();
   if (!nome) return res.status(400).json({ message: "nome é obrigatório." });
   const especialidade = await Especialidade.create({ nome, descricao: String(req.body.descricao || "").trim() });
-  await registrarLog(req.usuarioId, "CRIAR_ESPECIALIDADE", "ESPECIALIDADE", { especialidadeId: especialidade._id, nome: especialidade.nome });
+  await registrarLog(req.usuario?.administradorId, "CRIAR_ESPECIALIDADE", "ESPECIALIDADE", { especialidadeId: especialidade._id, nome: especialidade.nome });
   return res.status(201).json(especialidade);
 };
 
@@ -120,8 +120,10 @@ export const adminCriarMedico = async (req, res) => {
     crm: String(crm).trim(), especialidade: String(especialidade).trim(), clinicaId,
     bio: String(bio || "").trim(), fotoUrl: String(fotoUrl || "").trim(), atendeTelemedicina: Boolean(atendeTelemedicina)
   });
-  await registrarLog(req.usuarioId, "CRIAR_MEDICO", "PROFISSIONAL", { profissionalId: profissional._id, nome: profissional.nome, crm: profissional.crm });
-  return res.status(201).json({ message: "Profissional cadastrado com sucesso.", profissional });
+  await registrarLog(req.usuario?.administradorId, "CRIAR_MEDICO", "PROFISSIONAL", { profissionalId: profissional._id, nome: profissional.nome, crm: profissional.crm });
+  const profissionalPublico = profissional.toObject();
+  delete profissionalPublico.senha;
+  return res.status(201).json({ message: "Profissional cadastrado com sucesso.", profissional: profissionalPublico });
 };
 
 export const adminAtualizarMedico = async (req, res) => {
@@ -133,7 +135,7 @@ export const adminAtualizarMedico = async (req, res) => {
   if (req.body.senha) dados.senha = await bcrypt.hash(String(req.body.senha), 10);
   const profissional = await Profissional.findByIdAndUpdate(req.params.id, dados, { new: true, runValidators: true }).select("-senha");
   if (!profissional) return res.status(404).json({ message: "Profissional não encontrado." });
-  await registrarLog(req.usuarioId, "EDITAR_MEDICO", "PROFISSIONAL", { profissionalId: profissional._id, nome: profissional.nome });
+  await registrarLog(req.usuario?.administradorId, "EDITAR_MEDICO", "PROFISSIONAL", { profissionalId: profissional._id, nome: profissional.nome });
   return res.status(200).json({ message: "Profissional atualizado com sucesso.", profissional });
 };
 

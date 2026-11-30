@@ -291,6 +291,8 @@ export const loginMedico = async (req, res) => {
       email: profissional.email,
       crm: profissional.crm,
       especialidade: profissional.especialidade,
+      preferenciasPrivacidade: profissional.preferenciasPrivacidade,
+      preferenciasAcessibilidade: profissional.preferenciasAcessibilidade,
       tipo: "MEDICO"
     }
   });
@@ -380,7 +382,7 @@ export const atualizarPerfilPaciente = async (req, res) => {
     if (!preferencias || typeof preferencias !== "object" || Array.isArray(preferencias)) {
       return res.status(400).json({ message: "Preferências de privacidade inválidas." });
     }
-    const campos = ["ocultarDetalhesNotificacoes", "compartilharDadosUso"];
+    const campos = ["ocultarDetalhesNotificacoes", "compartilharDadosUso", "notificacoesAgendamento", "lembretesConsulta", "notificacoesSuporte", "notificacoesGerais"];
     if (campos.some((campo) => preferencias[campo] !== undefined && typeof preferencias[campo] !== "boolean")) {
       return res.status(400).json({ message: "Preferências de privacidade inválidas." });
     }
@@ -390,7 +392,38 @@ export const atualizarPerfilPaciente = async (req, res) => {
     });
   }
 
-  const camposPermitidos = ["nome", "telefone", "fotoUrl"];
+  if (req.body.preferenciasAcessibilidade !== undefined) {
+    const preferencias = req.body.preferenciasAcessibilidade;
+    if (!preferencias || typeof preferencias !== "object" || Array.isArray(preferencias)) {
+      return res.status(400).json({ message: "Preferências de acessibilidade inválidas." });
+    }
+    if (preferencias.temaEscuro !== undefined && typeof preferencias.temaEscuro !== "boolean") {
+      return res.status(400).json({ message: "Preferências de acessibilidade inválidas." });
+    }
+    const modosValidos = ["padrao", "daltonismo_vermelho_verde", "daltonismo_azul_amarelo", "baixa_visao", "alto_contraste"];
+    if (preferencias.modoVisao !== undefined && !modosValidos.includes(preferencias.modoVisao)) {
+      return res.status(400).json({ message: "Modo de visão inválido." });
+    }
+    if (!paciente.preferenciasAcessibilidade) paciente.preferenciasAcessibilidade = {};
+    if (preferencias.temaEscuro !== undefined) paciente.preferenciasAcessibilidade.temaEscuro = preferencias.temaEscuro;
+    if (preferencias.modoVisao !== undefined) paciente.preferenciasAcessibilidade.modoVisao = preferencias.modoVisao;
+  }
+
+  if (req.body.fotoUrl !== undefined) {
+    const foto = String(req.body.fotoUrl || "").trim();
+    const formatoValido = !foto
+      || /^data:image\/(png|jpe?g|webp);base64,/i.test(foto)
+      || /^https?:\/\//i.test(foto);
+    if (!formatoValido) {
+      return res.status(400).json({ message: "Formato de foto inválido." });
+    }
+    if (foto.length > 900000) {
+      return res.status(400).json({ message: "A foto é muito grande. Escolha uma imagem menor." });
+    }
+    paciente.fotoUrl = foto;
+  }
+
+  const camposPermitidos = ["nome", "telefone"];
 
   camposPermitidos.forEach((campo) => {
       if (req.body[campo] !== undefined) {
