@@ -54,10 +54,8 @@ Crie `.env` a partir de `.env.example`:
 | `VAPID_PUBLIC_KEY` | Chave pública de Web Push |
 | `VAPID_PRIVATE_KEY` | Chave privada de Web Push |
 | `VAPID_SUBJECT` | Identificador do remetente push |
-| `ADMIN_EMAIL` | Usado por `seed-admin.js` |
-| `ADMIN_SENHA` | Usado por `seed-admin.js` |
 
-Se `CORS_ORIGIN` não for definida, o CORS permanece aberto (comportamento de desenvolvimento). Em produção, defina a URL do frontend na Vercel.
+Se `CORS_ORIGIN` não for definida, o CORS permanece aberto (comportamento de desenvolvimento).
 
 ## Scripts
 
@@ -75,10 +73,6 @@ node seed-test-data.js   # recria dados fictícios de demonstração
 node sync-indexes.js     # sincroniza índices do MongoDB
 ```
 
-## Dados de demonstração
-
-`seed-test-data.js` cria clínicas, especialidades, profissionais, pacientes, agendamentos e chamados de suporte fictícios. As contas de demonstração são recriadas com senhas conhecidas e devem ser usadas apenas em ambiente de desenvolvimento.
-
 ## Endpoints principais
 
 - `GET /api/health`, `GET /api/openapi.json`
@@ -91,17 +85,6 @@ node sync-indexes.js     # sincroniza índices do MongoDB
 - `POST|GET /api/suporte/...`
 - `POST /api/ia/triagem`, `/api/ia/agendamento`
 - `GET /api/admin/...`
-
-## Publicação no Render
-
-1. Crie um **Web Service** apontando para este repositório/pasta.
-2. Runtime: **Node**.
-3. Build Command: `npm install`.
-4. Start Command: `npm start`.
-5. Health Check Path: `/api/health`.
-6. Cadastre as variáveis de ambiente listadas acima no painel do Render.
-
-O arquivo `render.yaml` traz essa configuração como referência. Não publique segredos no repositório; use o painel de variáveis do Render.
 
 ## Observações de produção
 
